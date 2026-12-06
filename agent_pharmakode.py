@@ -320,7 +320,7 @@ def analyser_pdf_local(chemin_pdf, config):
     )
     prenom = extraire_prenom_patient(texte_complet, regex_pat)
 
-    # URL portail : 1) QR Code PDF, 2) Lien dans le PDF, 3) URL par défaut du labo si configurée, sinon ""
+# URL portail : 1) QR Code PDF, 2) Lien dans le PDF, 3) URL par défaut du labo, sinon texte de repli
     url_portail = url_qr or ""
     if not url_portail:
         for match_url in re.finditer(r"(https?://[^\s<>\"')]+)", texte_complet):
@@ -332,6 +332,12 @@ def analyser_pdf_local(chemin_pdf, config):
     url_defaut = labo_cfg.get("url_portail_defaut", "").strip()
     if not url_portail and url_defaut:
         url_portail = f"{url_defaut.rstrip('/')}/r/{dossier_ref}"
+
+    if not url_portail:
+        url_portail = "Disponible à l'accueil du laboratoire"
+
+    if not url_portail:
+        url_portail = "Disponible à l'accueil du laboratoire"
 
     return tel, prenom, dossier_ref, url_portail
 
