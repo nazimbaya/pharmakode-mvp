@@ -1,8 +1,6 @@
-cat << 'EOF' > requirements.txt
 opencv-python-headless
 numpy
 pillow
 pypdf
 requests
 pyinstaller
-EOF
