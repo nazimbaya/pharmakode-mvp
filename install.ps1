@@ -129,8 +129,8 @@ tels_labo_ignorer = $TelsLabo
 anti_doublon_heures = $AntiDoublon
 
 [EXTRACTION_SIL]
-regex_dossier = (?:N°\s*)?(?:Dossier|Demande|Réf|Ref|Bilan|Code|ID)\s*[:#°-]?\s*([A-Z0-9/_-]{3,})
-regex_patient = (?:Patient|Nom\s*(?:&|et)?\s*Prénom|Nom|Bénéficiaire)\s*[:#-]?\s*([A-Za-zÀ-ÿ.'-]+(?:[^\S\r\n]+[A-Za-zÀ-ÿ.'-]+)*)
+regex_dossier = (?:N[\xB0o]?\s*)?(?:Dossier|Demande|R[\xE9e]f|Ref|Bilan|Code|ID)\s*[:#\xB0-]?\s*([A-Z0-9/_-]{3,})
+regex_patient = (?:Patient|Nom\s*(?:&|et)?\s*Pr[\xE9e]nom|Nom|B[\xE9e]n[\xE9e]ficiaire)\s*[:#-]?\s*([A-Za-z\xC0-\xFF.'-]+(?:[^\S\r\n]+[A-Za-z\xC0-\xFF.'-]+)*)
 "@
 
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)

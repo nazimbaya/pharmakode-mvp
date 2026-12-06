@@ -92,8 +92,8 @@ def charger_config():
             "anti_doublon_heures": "24",
         }
         config["EXTRACTION_SIL"] = {
-            "regex_dossier": r"(?:N°\s*)?(?:Dossier|Demande|Réf|Ref|Bilan|Code|ID)\s*[:#°-]?\s*([A-Z0-9/_-]{3,})",
-            "regex_patient": r"(?:Patient|Nom\s*(?:&|et)?\s*Prénom|Nom|Bénéficiaire)\s*[:#-]?\s*([A-Za-zÀ-ÿ.'-]+(?:[^\S\r\n]+[A-Za-zÀ-ÿ.'-]+)*)",
+            "regex_dossier": r"(?:N[\xB0o]?\s*)?(?:Dossier|Demande|R[\xE9e]f|Ref|Bilan|Code|ID)\s*[:#\xB0-]?\s*([A-Z0-9/_-]{3,})",
+            "regex_patient": r"(?:Patient|Nom\s*(?:&|et)?\s*Pr[\xE9e]nom|Nom|B[\xE9e]n[\xE9e]ficiaire)\s*[:#-]?\s*([A-Za-z\xC0-\xFF.'-]+(?:[^\S\r\n]+[A-Za-z\xC0-\xFF.'-]+)*)",
         }
         with open(CONFIG_PATH, "w", encoding="utf-8") as f:
             config.write(f)
@@ -240,7 +240,7 @@ def extraire_prenom_patient(texte_complet, regex_patient):
     if not match_pat:
         # Secours : ligne commençant par M. / Mme / Mlle
         match_pat = re.search(
-            r"(?:^|\n)\s*(?:M\.|Mme|Mlle|Enfant)\s+([A-Za-zÀ-ÿ.'-]+(?:[^\S\r\n]+[A-Za-zÀ-ÿ.'-]+)*)",
+            r"(?:^|\n)\s*(?:M\.|Mme|Mlle|Enfant)\s+([A-Za-z\xC0-\xFF.'-]+(?:[^\S\r\n]+[A-Za-z\xC0-\xFF.'-]+)*)",
             texte_complet,
         )
 
@@ -251,7 +251,7 @@ def extraire_prenom_patient(texte_complet, regex_patient):
             if m.strip(".,- ").lower() not in civilites and len(m.strip(".,- ")) >= 2
         ]
         if mots:
-            # Si format "NOM Prénom" (ex: BENALI Karim), prend le prénom ; sinon le premier mot
+            # Si format "NOM Pr[\xE9e]nom" (ex: BENALI Karim), prend le prénom ; sinon le premier mot
             if len(mots) >= 2 and mots[0].isupper() and not mots[1].isupper():
                 return mots[1].capitalize()
             return mots[0].capitalize()
@@ -304,19 +304,19 @@ def analyser_pdf_local(chemin_pdf, config):
 
     tel = extraire_telephone_patient(texte_complet, tels_ignores)
 
-    # Référence du dossier
+    # R[\xE9e]férence du dossier
     regex_dos = sil_cfg.get(
         "regex_dossier",
-        r"(?:N°\s*)?(?:Dossier|Demande|Réf|Ref|Bilan|Code|ID)\s*[:#°-]?\s*([A-Z0-9/_-]{3,})",
+        r"(?:N[\xB0o]?\s*)?(?:Dossier|Demande|R[\xE9e]f|Ref|Bilan|Code|ID)\s*[:#\xB0-]?\s*([A-Z0-9/_-]{3,})",
     )
     match_dos = re.search(regex_dos, texte_complet, re.IGNORECASE)
     nom_fichier_propre = re.sub(r"[^A-Za-z0-9_-]", "", os.path.splitext(os.path.basename(chemin_pdf))[0])
     dossier_ref = match_dos.group(1).strip() if match_dos else (nom_fichier_propre or "BILAN")
 
-    # Prénom du patient
+    # Pr[\xE9e]nom du patient
     regex_pat = sil_cfg.get(
         "regex_patient",
-        r"(?:Patient|Nom\s*(?:&|et)?\s*Prénom|Nom|Bénéficiaire)\s*[:#-]?\s*([A-Za-zÀ-ÿ.'-]+(?:[^\S\r\n]+[A-Za-zÀ-ÿ.'-]+)*)",
+        r"(?:Patient|Nom\s*(?:&|et)?\s*Pr[\xE9e]nom|Nom|B[\xE9e]n[\xE9e]ficiaire)\s*[:#-]?\s*([A-Za-z\xC0-\xFF.'-]+(?:[^\S\r\n]+[A-Za-z\xC0-\xFF.'-]+)*)",
     )
     prenom = extraire_prenom_patient(texte_complet, regex_pat)
 
