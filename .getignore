@@ -1,0 +1,26 @@
+# Python & Environnements virtuels
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# PyInstaller (ne pas pousser les binaires lourds)
+build/
+dist/
+*.spec
+*.exe
+
+# Fichiers locaux sensibles et données de test Pharmakode
+config.ini
+sent_history.json
+*.log
+Exports_SIL/
+*.pdf
+
+# Système & Éditeurs
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

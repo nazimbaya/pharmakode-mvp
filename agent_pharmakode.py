@@ -1,5 +1,9 @@
 import configparser
+import ctypes
 import io
+import json
+import logging
+from logging.handlers import RotatingFileHandler
 import os
 import re
 import sys
@@ -10,95 +14,401 @@ from PIL import Image
 from pypdf import PdfReader
 import requests
 
-# Détecte le dossier réel (compatible script Python et exécutable PyInstaller)
+# 1. Détection du dossier réel (script Python ou exécutable PyInstaller)
 if getattr(sys, "frozen", False):
     BASE_DIR = os.path.dirname(sys.executable)
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
 else:
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 CONFIG_PATH = os.path.join(BASE_DIR, "config.ini")
-LAMBDA_URL = "https://fzajtajg4baxxmdxumk6xvaxqm0vvvga.lambda-url.eu-north-1.on.aws/"
-API_SECRET = "phk_mvp_2026"
+HISTORY_PATH = os.path.join(BASE_DIR, "sent_history.json")
+LOG_PATH = os.path.join(BASE_DIR, "pharmakode.log")
+
+AWS_TIMEOUT = (5, 15)
+MAX_RETRIES_AWS = 3
+MAX_RETRIES_FICHIER = 3
+
+QR_DETECTOR = cv2.QRCodeDetector()
+
+# Domaines génériques fréquents dans les métadonnées/pieds de page PDF à ignorer
+DOMAINES_URL_IGNORES = (
+    "adobe.com",
+    "microsoft.com",
+    "w3.org",
+    "schemas.",
+    "purl.org",
+)
+
+
+def initialiser_logs():
+    logger = logging.getLogger("PharmakodeAgent")
+    logger.setLevel(logging.INFO)
+    if not logger.handlers:
+        handler = RotatingFileHandler(
+            LOG_PATH, maxBytes=1_000_000, backupCount=3, encoding="utf-8"
+        )
+        formatter = logging.Formatter(
+            "%(asctime)s [%(levelname)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
+        )
+        handler.setFormatter(formatter)
+        logger.addHandler(handler)
+    return logger
+
+
+logger = initialiser_logs()
+
+
+def verrou_instance_unique():
+    """Empêche deux instances de tourner simultanément sur le même poste Windows."""
+    if os.name == "nt":
+        mutex = ctypes.windll.kernel32.CreateMutexW(
+            None, False, "Global\\PharmakodeAgentMutex_Universal"
+        )
+        if ctypes.windll.kernel32.GetLastError() == 183:
+            logger.warning("Instance déjà active détectée. Fermeture du doublon.")
+            sys.exit(0)
+        return mutex
+    return None
 
 
 def charger_config():
-    config = configparser.ConfigParser()
+    """Crée ou lit config.ini (compatible UTF-8 avec ou sans BOM Bloc-notes Windows)."""
+    config = configparser.ConfigParser(interpolation=None)
     if not os.path.exists(CONFIG_PATH):
+        config["API"] = {
+            "lambda_url": "https://fzajtajg4baxxmdxumk6xvaxqm0vvvga.lambda-url.eu-north-1.on.aws/",
+            "api_secret": "phk_mvp_2026",
+        }
         config["LABORATOIRE"] = {
-            "labo_id": "demo",
-            "labo_nom": "Laboratoire d'Analyses Médicales El-Amel",
+            "labo_id": "A_CONFIGURER",
+            "labo_nom": "AUTO",
             "dossier_export": os.path.join(BASE_DIR, "Exports_SIL"),
-            "url_portail_defaut": "https://resultats.labo-elamel.dz"
+            "url_portail_defaut": "",
+            "tels_labo_ignorer": "",
+            "anti_doublon_heures": "24",
+        }
+        config["EXTRACTION_SIL"] = {
+            "regex_dossier": r"(?:N°\s*)?(?:Dossier|Demande|Réf|Ref|Bilan|Code|ID)\s*[:#°-]?\s*([A-Z0-9/_-]{3,})",
+            "regex_patient": r"(?:Patient|Nom\s*(?:&|et)?\s*Prénom|Nom|Bénéficiaire)\s*[:#-]?\s*([A-Za-zÀ-ÿ.'-]+(?:[^\S\r\n]+[A-Za-zÀ-ÿ.'-]+)*)",
         }
         with open(CONFIG_PATH, "w", encoding="utf-8") as f:
             config.write(f)
     else:
-        config.read(CONFIG_PATH, encoding="utf-8")
-    return config["LABORATOIRE"]
+        config.read(CONFIG_PATH, encoding="utf-8-sig")
+
+    return config
+
+
+def sauvegarder_config(config):
+    try:
+        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+            config.write(f)
+    except Exception as e:
+        logger.warning(f"Impossible de mettre à jour config.ini : {e}")
+
+
+class GestionnaireAntiDoublon:
+    def __init__(self, chemin_fichier, fenetre_heures=24):
+        self.chemin = chemin_fichier
+        self.fenetre_sec = max(1, int(fenetre_heures)) * 3600
+        self.historique = self._charger()
+
+    def _charger(self):
+        if not os.path.exists(self.chemin):
+            return {}
+        try:
+            with open(self.chemin, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+    def _sauvegarder(self):
+        maintenant = time.time()
+        self.historique = {
+            k: ts for k, ts in self.historique.items() if (maintenant - ts) < 7 * 86400
+        }
+        tmp_path = f"{self.chemin}.tmp"
+        try:
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(self.historique, f, indent=2)
+            os.replace(tmp_path, self.chemin)
+        except Exception as e:
+            logger.error(f"Erreur sauvegarde historique : {e}")
+
+    def est_doublon(self, cle):
+        ts = self.historique.get(cle)
+        return bool(ts and (time.time() - ts) < self.fenetre_sec)
+
+    def marquer_envoye(self, cle):
+        self.historique[cle] = time.time()
+        self._sauvegarder()
+
+
+def attendre_stabilite_pdf(chemin_pdf, max_attente=15.0, intervalle=0.4):
+    debut = time.time()
+    taille_precedente = -1
+
+    while (time.time() - debut) < max_attente:
+        try:
+            if not os.path.exists(chemin_pdf):
+                time.sleep(intervalle)
+                continue
+
+            taille_actuelle = os.path.getsize(chemin_pdf)
+            if taille_actuelle > 0 and taille_actuelle == taille_precedente:
+                with open(chemin_pdf, "rb") as f:
+                    header = f.read(5)
+                if header.startswith(b"%PDF"):
+                    return True
+
+            taille_precedente = taille_actuelle
+        except (OSError, PermissionError):
+            taille_precedente = -1
+
+        time.sleep(intervalle)
+
+    logger.warning(f"Délai dépassé (fichier verrouillé ou vide) : {chemin_pdf}")
+    return False
+
+
+def normaliser_mobile_dz(brut):
+    """Convertit n'importe quel mobile algérien (05/06/07, +213, 00213) vers 213XXXXXXXXX."""
+    chiffres = re.sub(r"\D", "", brut or "")
+    if chiffres.startswith("00213"):
+        chiffres = chiffres[5:]
+    elif chiffres.startswith("213"):
+        chiffres = chiffres[3:]
+    elif chiffres.startswith("0"):
+        chiffres = chiffres[1:]
+
+    if len(chiffres) == 9 and chiffres[0] in ("5", "6", "7"):
+        return f"213{chiffres}"
+    return None
+
+
+def detecter_nom_labo_pdf(texte_page1):
+    """Détecte automatiquement le nom du laboratoire dans l'en-tête du PDF si labo_nom=AUTO."""
+    lignes = [l.strip() for l in texte_page1.splitlines() if l.strip()]
+    for ligne in lignes[:12]:
+        if re.search(r"\b(?:Laboratoire|Labo)\b", ligne, re.IGNORECASE) and len(ligne) <= 90:
+            # Nettoie d'éventuels numéros de téléphone ou mentions superflues en fin de ligne
+            nom_propre = re.split(r"(?:Tél|Tel|Fax|Mob|Adresse)\s*:", ligne, flags=re.IGNORECASE)[0].strip(" -|•")
+            if len(nom_propre) >= 6:
+                return nom_propre
+    return None
+
+
+def extraire_telephone_patient(texte_complet, tels_ignores_set):
+    """
+    Extrait le mobile du patient en évitant les numéros du laboratoire (en-tête / pied de page).
+    """
+    motif_mobile = re.compile(r"(?:\+213|00213|\(0\)|0)\s*([567](?:[\s./-]?\d){8})")
+    lignes = [l.strip() for l in texte_complet.splitlines() if l.strip()]
+
+    # Priorité 1 : lignes contenant un libellé patient ou contact
+    mots_cles_patient = re.compile(
+        r"\b(?:Patient|Nom|Tél|Tel|Mobile|Mob|GSM|Portable|Contact|M\.|Mme|Mlle|Enfant)\b",
+        re.IGNORECASE,
+    )
+    for ligne in lignes:
+        if mots_cles_patient.search(ligne):
+            for match in motif_mobile.finditer(ligne):
+                num = normaliser_mobile_dz(match.group(0))
+                if num and num not in tels_ignores_set:
+                    return num
+
+    # Priorité 2 : corps du document (en excluant les 3 dernières lignes de pied de page)
+    zone_corps = "\n".join(lignes[:-3]) if len(lignes) > 6 else texte_complet
+    for match in motif_mobile.finditer(zone_corps):
+        num = normaliser_mobile_dz(match.group(0))
+        if num and num not in tels_ignores_set:
+            return num
+
+    return None
+
+
+def extraire_prenom_patient(texte_complet, regex_patient):
+    """Extrait le prénom (ou nom court) du patient en ignorant les civilités (M., Mme, etc.)."""
+    civilites = {"m", "mr", "mme", "mlle", "dr", "pr", "enfant", "enf", "patient", "patiente"}
+
+    match_pat = re.search(regex_patient, texte_complet, re.IGNORECASE)
+    if not match_pat:
+        # Secours : ligne commençant par M. / Mme / Mlle
+        match_pat = re.search(
+            r"(?:^|\n)\s*(?:M\.|Mme|Mlle|Enfant)\s+([A-Za-zÀ-ÿ.'-]+(?:[^\S\r\n]+[A-Za-zÀ-ÿ.'-]+)*)",
+            texte_complet,
+        )
+
+    if match_pat:
+        mots = [
+            m.strip(".,- ")
+            for m in match_pat.group(1).strip().split()
+            if m.strip(".,- ").lower() not in civilites and len(m.strip(".,- ")) >= 2
+        ]
+        if mots:
+            # Si format "NOM Prénom" (ex: BENALI Karim), prend le prénom ; sinon le premier mot
+            if len(mots) >= 2 and mots[0].isupper() and not mots[1].isupper():
+                return mots[1].capitalize()
+            return mots[0].capitalize()
+
+    return "Patient"
 
 
 def decoder_qr_depuis_page(page):
-    detector = cv2.QRCodeDetector()
     for img_file in page.images:
         try:
             pil_img = Image.open(io.BytesIO(img_file.data)).convert("RGB")
             img_bgr = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
-            img_padded = cv2.copyMakeBorder(img_bgr, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=(255, 255, 255))
-            data, _, _ = detector.detectAndDecode(img_padded)
-            if data:
+            img_padded = cv2.copyMakeBorder(
+                img_bgr, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=(255, 255, 255)
+            )
+            data, _, _ = QR_DETECTOR.detectAndDecode(img_padded)
+            if data and data.strip().lower().startswith(("http://", "https://")):
                 return data.strip()
         except Exception:
             continue
     return None
 
 
-def analyser_pdf_local(chemin_pdf, url_defaut):
+def analyser_pdf_local(chemin_pdf, config):
+    labo_cfg = config["LABORATOIRE"]
+    sil_cfg = config["EXTRACTION_SIL"]
+
     reader = PdfReader(chemin_pdf)
-    texte_complet = ""
+    texte_pages = []
     url_qr = None
 
     for page in reader.pages:
-        texte_complet += (page.extract_text() or "") + "\n"
+        texte_pages.append(page.extract_text() or "")
         if not url_qr:
             url_qr = decoder_qr_depuis_page(page)
 
-    match_tel = re.search(r"(?:\+213|00213|0)\s*([567](?:[\s.-]?\d){8})", texte_complet)
-    tel = f"213{re.sub(r'\D', '', match_tel.group(1))}" if match_tel else None
+    texte_complet = "\n".join(texte_pages)
 
-    match_dos = re.search(r"Dossier\s*[:#-]?\s*([A-Z0-9-]+)", texte_complet, re.IGNORECASE)
-    match_pat = re.search(r"Patient\s*[:#-]?\s*([A-Za-zÀ-ÿ\s.-]+)", texte_complet, re.IGNORECASE)
+    # Auto-détection unique du nom du laboratoire si labo_nom == AUTO
+    if labo_cfg.get("labo_nom", "").strip().upper() == "AUTO" and texte_pages:
+        nom_detecte = detecter_nom_labo_pdf(texte_pages[0])
+        if nom_detecte:
+            labo_cfg["labo_nom"] = nom_detecte
+            sauvegarder_config(config)
+            logger.info(f"Nom du laboratoire détecté automatiquement : {nom_detecte}")
 
-    dossier_ref = match_dos.group(1).strip() if match_dos else f"DOS-{int(time.time())}"
-    prenom = match_pat.group(1).strip().split()[0] if match_pat else "Patient"
+    # Numéros du labo à exclure
+    bruts_ignores = [x.strip() for x in labo_cfg.get("tels_labo_ignorer", "").split(",") if x.strip()]
+    tels_ignores = {n for n in (normaliser_mobile_dz(x) for x in bruts_ignores) if n}
 
-    if not url_qr:
-        match_url = re.search(r"(https?://[^\s]+)", texte_complet)
-        url_qr = match_url.group(1) if match_url else f"{url_defaut.rstrip('/')}/r/{dossier_ref}"
+    tel = extraire_telephone_patient(texte_complet, tels_ignores)
 
-    return tel, prenom, dossier_ref, url_qr
+    # Référence du dossier
+    regex_dos = sil_cfg.get(
+        "regex_dossier",
+        r"(?:N°\s*)?(?:Dossier|Demande|Réf|Ref|Bilan|Code|ID)\s*[:#°-]?\s*([A-Z0-9/_-]{3,})",
+    )
+    match_dos = re.search(regex_dos, texte_complet, re.IGNORECASE)
+    nom_fichier_propre = re.sub(r"[^A-Za-z0-9_-]", "", os.path.splitext(os.path.basename(chemin_pdf))[0])
+    dossier_ref = match_dos.group(1).strip() if match_dos else (nom_fichier_propre or "BILAN")
+
+    # Prénom du patient
+    regex_pat = sil_cfg.get(
+        "regex_patient",
+        r"(?:Patient|Nom\s*(?:&|et)?\s*Prénom|Nom|Bénéficiaire)\s*[:#-]?\s*([A-Za-zÀ-ÿ.'-]+(?:[^\S\r\n]+[A-Za-zÀ-ÿ.'-]+)*)",
+    )
+    prenom = extraire_prenom_patient(texte_complet, regex_pat)
+
+    # URL portail : 1) QR Code PDF, 2) Lien dans le PDF, 3) URL par défaut du labo si configurée, sinon ""
+    url_portail = url_qr or ""
+    if not url_portail:
+        for match_url in re.finditer(r"(https?://[^\s<>\"')]+)", texte_complet):
+            candidat = match_url.group(1).rstrip(".,;")
+            if not any(dom in candidat.lower() for dom in DOMAINES_URL_IGNORES):
+                url_portail = candidat
+                break
+
+    url_defaut = labo_cfg.get("url_portail_defaut", "").strip()
+    if not url_portail and url_defaut:
+        url_portail = f"{url_defaut.rstrip('/')}/r/{dossier_ref}"
+
+    return tel, prenom, dossier_ref, url_portail
 
 
-def traiter_pdf(chemin, cfg):
-    tel, prenom, dossier, url_portail = analyser_pdf_local(chemin, cfg["url_portail_defaut"])
-    if not tel:
-        return
+def envoyer_vers_lambda(session, api_cfg, payload):
+    lambda_url = api_cfg.get("lambda_url", "").strip()
+    api_secret = api_cfg.get("api_secret", "").strip()
+
+    for tentative in range(1, MAX_RETRIES_AWS + 1):
+        try:
+            resp = session.post(
+                lambda_url,
+                json=payload,
+                headers={"x-api-key": api_secret},
+                timeout=AWS_TIMEOUT,
+            )
+            if 200 <= resp.status_code < 300:
+                return True
+            logger.warning(
+                f"Réponse AWS HTTP {resp.status_code} (tentative {tentative}/{MAX_RETRIES_AWS}) : {resp.text[:200]}"
+            )
+            if 400 <= resp.status_code < 500:
+                return False
+        except requests.Timeout:
+            logger.warning(f"Timeout AWS (tentative {tentative}/{MAX_RETRIES_AWS})")
+        except requests.RequestException as e:
+            logger.warning(f"Erreur réseau AWS (tentative {tentative}/{MAX_RETRIES_AWS}) : {e}")
+
+        if tentative < MAX_RETRIES_AWS:
+            time.sleep(2 * tentative)
+
+    return False
+
+
+def traiter_pdf(chemin, config, anti_doublon, session):
+    nom_fichier = os.path.basename(chemin)
+    labo_cfg = config["LABORATOIRE"]
+
+    if not attendre_stabilite_pdf(chemin):
+        return False
 
     try:
-        requests.post(
-            LAMBDA_URL,
-            json={
-                "labo_id": cfg["labo_id"],
-                "labo_nom": cfg["labo_nom"],
-                "dossier_ref": dossier,
-                "patient_prenom": prenom,
-                "patient_tel": tel,
-                "url_portail": url_portail
-            },
-            headers={"x-api-key": API_SECRET},
-            timeout=15
-        )
-    except Exception:
-        pass
+        tel, prenom, dossier, url_portail = analyser_pdf_local(chemin, config)
+    except Exception as e:
+        logger.error(f"Erreur lecture PDF '{nom_fichier}' : {e}")
+        return False
+
+    if not tel:
+        logger.info(f"Ignoré (aucun mobile patient trouvé) : {nom_fichier}")
+        return True
+
+    cle_dedup = f"{tel}_{dossier}"
+    if anti_doublon.est_doublon(cle_dedup):
+        logger.info(f"Doublon bloqué (déjà envoyé sous 24h) : {cle_dedup}")
+        return True
+
+    nom_labo_envoi = labo_cfg.get("labo_nom", "").strip()
+    if not nom_labo_envoi or nom_labo_envoi.upper() == "AUTO":
+        nom_labo_envoi = "Votre Laboratoire d'Analyses"
+
+    payload = {
+        "labo_id": labo_cfg.get("labo_id", "demo").strip(),
+        "labo_nom": nom_labo_envoi,
+        "dossier_ref": dossier,
+        "patient_prenom": prenom,
+        "patient_tel": tel,
+        "url_portail": url_portail,
+    }
+
+    if envoyer_vers_lambda(session, config["API"], payload):
+        anti_doublon.marquer_envoye(cle_dedup)
+        logger.info(f"OK | labo={payload['labo_id']} | dossier={dossier} | tel=***{tel[-4:]}")
+        return True
+
+    logger.error(f"Échec envoi AWS après {MAX_RETRIES_AWS} essais : {nom_fichier}")
+    return False
+
 
 def lister_pdfs_recursif(dossier_racine):
     fichiers_pdf = {}
@@ -114,21 +424,45 @@ def lister_pdfs_recursif(dossier_racine):
 
 
 if __name__ == "__main__":
-    cfg = charger_config()
-    dossier_export = cfg["dossier_export"]
+    _mutex = verrou_instance_unique()
+    config = charger_config()
+    labo_cfg = config["LABORATOIRE"]
+
+    dossier_export = labo_cfg["dossier_export"]
     os.makedirs(dossier_export, exist_ok=True)
 
-    # Ignore l'historique déjà présent avant le démarrage de l'agent
+    anti_doublon = GestionnaireAntiDoublon(
+        HISTORY_PATH, fenetre_heures=labo_cfg.get("anti_doublon_heures", 24)
+    )
+    session_http = requests.Session()
+
     etat_fichiers = lister_pdfs_recursif(dossier_export)
+    echecs_par_fichier = {}
+
+    logger.info(
+        f"Agent Pharmakode universel démarré | labo_id={labo_cfg['labo_id']} | labo_nom={labo_cfg['labo_nom']} | dossier={dossier_export}"
+    )
 
     while True:
         try:
             actuels = lister_pdfs_recursif(dossier_export)
             for chemin, mtime in actuels.items():
                 if etat_fichiers.get(chemin) != mtime:
-                    etat_fichiers[chemin] = mtime
-                    time.sleep(0.8)
-                    traiter_pdf(chemin, cfg)
-        except Exception:
-            pass
+                    cle_tentative = (chemin, mtime)
+                    if echecs_par_fichier.get(cle_tentative, 0) >= MAX_RETRIES_FICHIER:
+                        etat_fichiers[chemin] = mtime
+                        echecs_par_fichier.pop(cle_tentative, None)
+                        logger.error(f"Abandon après {MAX_RETRIES_FICHIER} échecs : {chemin}")
+                        continue
+
+                    if traiter_pdf(chemin, config, anti_doublon, session_http):
+                        etat_fichiers[chemin] = mtime
+                        echecs_par_fichier.pop(cle_tentative, None)
+                    else:
+                        echecs_par_fichier[cle_tentative] = (
+                            echecs_par_fichier.get(cle_tentative, 0) + 1
+                        )
+        except Exception as e:
+            logger.exception(f"Erreur boucle principale : {e}")
+
         time.sleep(1.5)

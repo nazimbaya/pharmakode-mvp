@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fiche Commerciale — Pharmakode</title>
+  <style>
+    :root {
+      --navy: #0f2942;
+      --teal: #0d9488;
+      --teal-light: #f0fdfa;
+      --teal-border: #99f6e4;
+      --slate-900: #0f172a;
+      --slate-700: #334155;
+      --slate-500: #64748b;
+      --slate-200: #e2e8f0;
+      --slate-100: #f8fafc;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: #cbd5e1;
+      color: var(--slate-900);
+      line-height: 1.42;
+      padding: 24px 0;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .toolbar {
+      max-width: 210mm;
+      margin: 0 auto 14px auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #1e293b;
+      color: #f8fafc;
+      padding: 10px 16px;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+
+    .toolbar button {
+      background: var(--teal);
+      color: #ffffff;
+      border: none;
+      padding: 7px 14px;
+      border-radius: 4px;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .toolbar button:hover {
+      background: #0f766e;
+    }
+
+    .page {
+      width: 210mm;
+      min-height: 297mm;
+      max-height: 297mm;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 13mm 15mm;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.15);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+    }
+
+    /* En-tête */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 2px solid var(--navy);
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      background: var(--navy);
+      color: #ffffff;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 17px;
+      letter-spacing: -0.5px;
+    }
+
+    .brand-mark span {
+      color: #2dd4bf;
+    }
+
+    .brand-name {
+      font-size: 21px;
+      font-weight: 800;
+      color: var(--navy);
+      letter-spacing: 0.6px;
+      line-height: 1.1;
+    }
+
+    .brand-sub {
+      font-size: 10.5px;
+      color: var(--slate-500);
+      font-weight: 500;
+      margin-top: 2px;
+    }
+
+    .badge-doc {
+      background: var(--teal-light);
+      color: #0f766e;
+      border: 1px solid var(--teal-border);
+      padding: 5px 10px;
+      border-radius: 4px;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    /* Accroche principale */
+    .hero {
+      background: var(--slate-100);
+      border-left: 4px solid var(--teal);
+      padding: 11px 14px;
+      border-radius: 0 6px 6px 0;
+      margin-bottom: 13px;
+    }
+
+    .hero h1 {
+      font-size: 14.5px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-bottom: 4px;
+      line-height: 1.3;
+    }
+
+    .hero p {
+      font-size: 11px;
+      color: var(--slate-700);
+    }
+
+    /* Titres de section */
+    .section-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--navy);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .section-title::before {
+      content: "";
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      background: var(--teal);
+      border-radius: 2px;
+    }
+
+    /* Grille avantages */
+    .benefits-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 12px;
+      margin-bottom: 13px;
+    }
+
+    .benefit-card {
+      border: 1px solid var(--slate-200);
+      border-radius: 5px;
+      padding: 8px 10px;
+      background: #ffffff;
+    }
+
+    .benefit-card h3 {
+      font-size: 11.2px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-bottom: 2px;
+    }
+
+    .benefit-card p {
+      font-size: 10.2px;
+      color: var(--slate-700);
+      line-height: 1.35;
+    }
+
+    /* Fonctionnement 3 étapes */
+    .steps-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 9px;
+      margin-bottom: 13px;
+    }
+
+    .step-box {
+      background: var(--slate-100);
+      border: 1px solid var(--slate-200);
+      border-radius: 5px;
+      padding: 8px 10px;
+    }
+
+    .step-num {
+      display: inline-block;
+      background: var(--navy);
+      color: #ffffff;
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 3px;
+      margin-bottom: 4px;
+    }
+
+    .step-box h4 {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--slate-900);
+      margin-bottom: 2px;
+    }
+
+    .step-box p {
+      font-size: 10px;
+      color: var(--slate-700);
+      line-height: 1.32;
+    }
+
+    /* Encadré Confidentialité */
+    .security-box {
+      background: var(--teal-light);
+      border: 1px solid var(--teal-border);
+      border-radius: 6px;
+      padding: 9px 13px;
+      margin-bottom: 13px;
+    }
+
+    .security-header {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #0f766e;
+      margin-bottom: 4px;
+    }
+
+    .security-list {
+      list-style: none;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 2.5px;
+    }
+
+    .security-list li {
+      font-size: 10.2px;
+      color: var(--slate-900);
+      padding-left: 14px;
+      position: relative;
+    }
+
+    .security-list li::before {
+      content: "✓";
+      position: absolute;
+      left: 0;
+      color: #0f766e;
+      font-weight: 800;
+    }
+
+    /* Tableau Tarifs */
+    .pricing-intro {
+      font-size: 10.5px;
+      color: var(--slate-700);
+      margin-bottom: 6px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 6px;
+      font-size: 10.5px;
+    }
+
+    thead th {
+      background: var(--navy);
+      color: #ffffff;
+      text-align: left;
+      padding: 6px 9px;
+      font-weight: 600;
+      font-size: 10px;
+      letter-spacing: 0.2px;
+    }
+
+    tbody td {
+      padding: 6.5px 9px;
+      border-bottom: 1px solid var(--slate-200);
+      color: var(--slate-900);
+    }
+
+    tbody tr:nth-child(even) {
+      background: var(--slate-100);
+    }
+
+    tbody tr.pilot-row {
+      background: #f0fdfa;
+    }
+
+    .tag-free {
+      display: inline-block;
+      background: var(--teal);
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 9.5px;
+      padding: 2px 6px;
+      border-radius: 3px;
+    }
+
+    .price-bold {
+      font-weight: 700;
+      color: var(--navy);
+    }
+
+    .pricing-notes {
+      font-size: 9.6px;
+      color: var(--slate-500);
+      margin-bottom: 11px;
+    }
+
+    /* Pied de page / Contact */
+    .footer {
+      border-top: 2px solid var(--navy);
+      padding-top: 9px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .contact-left h4 {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-bottom: 2px;
+    }
+
+    .contact-left p {
+      font-size: 10.3px;
+      color: var(--slate-700);
+    }
+
+    .contact-right {
+      text-align: right;
+      font-size: 10.5px;
+      color: var(--slate-900);
+      line-height: 1.4;
+    }
+
+    .contact-right strong {
+      color: var(--navy);
+    }
+
+    @page {
+      size: A4 portrait;
+      margin: 0;
+    }
+
+    @media print {
+      body {
+        background: none;
+        padding: 0;
+      }
+      .toolbar {
+        display: none !important;
+      }
+      .page {
+        box-shadow: none;
+        margin: 0;
+        width: 210mm;
+        height: 297mm;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="toolbar">
+    <span>Aperçu A4 — Cliquez sur le bouton à droite ou appuyez sur <strong>Cmd + P</strong> (Enregistrer au format PDF).</span>
+    <button onclick="window.print()">Imprimer / Exporter en PDF</button>
+  </div>
+
+  <div class="page">
+    <div>
+      <!-- En-tête -->
+      <div class="header">
+        <div class="brand">
+          <div class="brand-mark">P<span>+</span></div>
+          <div>
+            <div class="brand-name">PHARMAKODE</div>
+            <div class="brand-sub">Notifications WhatsApp automatisées pour laboratoires d'analyses médicales</div>
+          </div>
+        </div>
+        <div class="badge-doc">Présentation Solution &amp; Tarifs</div>
+      </div>
+
+      <!-- Accroche -->
+      <div class="hero">
+        <h1>Vos patients prévenus sur WhatsApp dès la validation de leur bilan — sans modifier votre logiciel actuel.</h1>
+        <p>Chaque jour, votre accueil traite des dizaines d'appels de patients demandant si leurs résultats sont prêts. <strong>Pharmakode</strong> connecte directement votre poste de validation à l'API officielle WhatsApp Business : dès qu'un bilan est validé, le patient reçoit une alerte personnalisée avec le lien vers ses résultats en moins de 2 secondes.</p>
+      </div>
+
+      <!-- Avantages -->
+      <div class="section-title">Pourquoi les biologistes adoptent Pharmakode</div>
+      <div class="benefits-grid">
+        <div class="benefit-card">
+          <h3>1. Désengorgement immédiat de l'accueil</h3>
+          <p>Réduisez jusqu'à <strong>60 % les appels entrants</strong> liés au suivi des dossiers et libérez du temps pour l'accueil physique au comptoir.</p>
+        </div>
+        <div class="benefit-card">
+          <h3>2. Zéro changement de logiciel métier</h3>
+          <p>Compatible avec tous les SIL (Santymed, GestiumLAB, eLIS, Almawarid…). Vos équipes continuent de travailler exactement comme avant.</p>
+        </div>
+        <div class="benefit-card">
+          <h3>3. Taux de lecture supérieur au SMS</h3>
+          <p>Message envoyé via WhatsApp Business au nom de votre laboratoire, avec lien cliquable vers votre portail et accusé de remise en temps réel.</p>
+        </div>
+        <div class="benefit-card">
+          <h3>4. Protection anti-doublon intégrée</h3>
+          <p>Si une secrétaire réimprime ou réexporte un même compte-rendu par erreur, le système détecte le dossier et bloque tout second envoi.</p>
+        </div>
+      </div>
+
+      <!-- Fonctionnement -->
+      <div class="section-title">Fonctionnement en 3 étapes invisibles</div>
+      <div class="steps-row">
+        <div class="step-box">
+          <span class="step-num">ÉTAPE 1</span>
+          <h4>Validation habituelle</h4>
+          <p>Le biologiste valide le bilan et l'exporte en PDF dans le dossier habituel de votre logiciel.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">ÉTAPE 2</span>
+          <h4>Lecture locale instantanée</h4>
+          <p>Notre agent léger détecte le fichier sur le poste et extrait uniquement le prénom, le mobile et le lien QR.</p>
+        </div>
+        <div class="step-box">
+          <span class="step-num">ÉTAPE 3</span>
+          <h4>Alerte WhatsApp en 2 s</h4>
+          <p>Le patient reçoit sa notification sur mobile et l'envoi s'affiche en direct sur votre tableau de bord.</p>
+        </div>
+      </div>
+
+      <!-- Confidentialité -->
+      <div class="security-box">
+        <div class="security-header">Engagement de sécurité &amp; confidentialité médicale — Aucune donnée médicale ne quitte votre laboratoire</div>
+        <ul class="security-list">
+          <li><strong>Aucun résultat d'analyse</strong>, aucune valeur biologique et aucun fichier PDF n'est transféré ni stocké sur nos serveurs.</li>
+          <li>L'extraction du numéro de téléphone et du lien portail s'effectue <strong>100 % en local</strong> sur l'ordinateur du laboratoire.</li>
+          <li>Seules les informations d'acheminement (prénom, mobile, référence dossier, lien portail) transitent de façon chiffrée vers l'API WhatsApp.</li>
+        </ul>
+      </div>
+
+      <!-- Tarification -->
+      <div class="section-title">Offre Pilote &amp; Tarification (Packs prépayés sans engagement)</div>
+      <p class="pricing-intro">Testez le service en conditions réelles avant toute décision : <strong>installation sur site en 5 minutes et 15 jours d'essai gratuit offerts</strong>.</p>
+      <table>
+        <thead>
+          <tr>
+            <th>Formule</th>
+            <th>Volume inclus</th>
+            <th>Tarif (TTC)</th>
+            <th>Coût / patient</th>
+            <th>Profil laboratoire</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="pilot-row">
+            <td><strong>Pilote Découverte</strong></td>
+            <td><strong>300 notifications</strong></td>
+            <td><span class="tag-free">GRATUIT (15 jours)</span></td>
+            <td><strong>0 DZD</strong></td>
+            <td>Test grandeur nature sur votre poste</td>
+          </tr>
+          <tr>
+            <td><strong>Pack Essentiel</strong></td>
+            <td>1 000 notifications</td>
+            <td class="price-bold">15 000 DZD</td>
+            <td>15 DZD</td>
+            <td>Laboratoire de proximité / démarrage</td>
+          </tr>
+          <tr>
+            <td><strong>Pack Standard</strong></td>
+            <td>3 000 notifications</td>
+            <td class="price-bold">36 000 DZD</td>
+            <td>12 DZD</td>
+            <td>Laboratoire à activité régulière</td>
+          </tr>
+          <tr>
+            <td><strong>Pack Pro</strong></td>
+            <td>10 000 notifications</td>
+            <td class="price-bold">100 000 DZD</td>
+            <td>10 DZD</td>
+            <td>Laboratoire à fort volume / plateau technique</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="pricing-notes">
+        * <strong>Installation et paramétrage offerts</strong> pour toute souscription d'un pack à l'issue de l'essai. &nbsp;|&nbsp;
+        * <strong>Validité illimitée :</strong> aucun abonnement mensuel, vos crédits n'expirent jamais et se rechargent à la demande sur facture.
+      </p>
+    </div>
+
+    <!-- Pied de page -->
+    <div class="footer">
+      <div class="contact-left">
+        <h4>Planifier votre installation pilote gratuite (5 minutes)</h4>
+        <p><strong>Nazim Khoudour</strong> — Fondateur, Pharmakode</p>
+      </div>
+      <div class="contact-right">
+        <div>Tél / WhatsApp : <strong>07 93 93 39 11</strong></div>
+        <div>Email : <strong>contact@pharmakode.dz</strong> &nbsp;|&nbsp; Web : <strong>pharmakode.dz</strong></div>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>

@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pharmakode — Suivi des notifications</title>
+  <style>
+    :root {
+      --bg: #f8f9fa;
+      --surface: #ffffff;
+      --border: #e5e7eb;
+      --border-subtle: #f1f3f5;
+      --text-main: #111827;
+      --text-muted: #6b7280;
+      --accent: #0f766e;
+      --accent-soft: #f0fdfa;
+      --warn: #b45309;
+      --warn-soft: #fffbeb;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: var(--bg);
+      color: var(--text-main);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 36px 20px 64px;
+    }
+
+    /* En-tête sobre */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+
+    h1 {
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--text-main);
+    }
+
+    .sync-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background-color: var(--accent);
+      margin-right: 6px;
+    }
+
+    .btn-refresh {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-refresh:hover {
+      background-color: #f3f4f6;
+      border-color: #d1d5db;
+    }
+
+    /* Bandeau d'indicateurs sans cartes lourdes */
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-top: 24px;
+      overflow: hidden;
+    }
+
+    .metric {
+      padding: 20px 24px;
+    }
+
+    .metric + .metric {
+      border-left: 1px solid var(--border);
+    }
+
+    .metric-label {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .metric-value {
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .low-credit {
+      color: var(--warn);
+    }
+
+    /* Section Journal */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-top: 24px;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .panel-title {
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .search-input {
+      width: 280px;
+      max-width: 100%;
+      padding: 7px 12px;
+      font-size: 13px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background-color: var(--bg);
+      color: var(--text-main);
+      outline: none;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .search-input:focus {
+      border-color: var(--accent);
+      background-color: var(--surface);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 13.5px;
+    }
+
+    th {
+      padding: 11px 20px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      background-color: #fcfcfd;
+      border-bottom: 1px solid var(--border);
+    }
+
+    td {
+      padding: 13px 20px;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: middle;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:hover {
+      background-color: #fafafa;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+    }
+
+    .dossier-ref {
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .link-portail {
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 12.5px;
+    }
+
+    .link-portail:hover {
+      text-decoration: underline;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--accent);
+      background-color: var(--accent-soft);
+      padding: 3px 9px;
+      border-radius: 4px;
+    }
+
+    .empty-state {
+      padding: 40px 20px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13.5px;
+    }
+
+    footer {
+      margin-top: 24px;
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    @media (max-width: 680px) {
+      .metrics {
+        grid-template-columns: 1fr;
+      }
+      .metric + .metric {
+        border-left: none;
+        border-top: 1px solid var(--border);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <div class="brand">Pharmakode</div>
+        <h1 id="labo-nom">Chargement du laboratoire…</h1>
+      </div>
+      <div class="sync-bar">
+        <span><span class="dot"></span><span id="last-sync">Synchronisation…</span></span>
+        <button class="btn-refresh" onclick="chargerDonnees()">Actualiser</button>
+      </div>
+    </header>
+
+    <section class="metrics" aria-label="Indicateurs">
+      <div class="metric">
+        <div class="metric-label">Solde disponible</div>
+        <div class="metric-value" id="credits">—</div>
+        <div class="metric-sub" id="credits-note">Notifications WhatsApp restantes</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Patients notifiés</div>
+        <div class="metric-value" id="envoyes">—</div>
+        <div class="metric-sub">Depuis l'activation du service</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">Filtre anti-doublon</div>
+        <div class="metric-value" style="font-size: 18px; padding-top: 6px;">Actif</div>
+        <div class="metric-sub">1 seul envoi autorisé par dossier</div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Historique des envois</div>
+        <input
+          type="search"
+          id="search"
+          class="search-input"
+          placeholder="Rechercher un dossier, prénom ou numéro…"
+          oninput="filtrerTable()"
+        />
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Dossier</th>
+              <th>Patient</th>
+              <th>Téléphone</th>
+              <th>Heure d'envoi</th>
+              <th>Lien transmis</th>
+              <th>État</th>
+            </tr>
+          </thead>
+          <tbody id="logs-body">
+            <tr>
+              <td colspan="6" class="empty-state">Chargement des notifications…</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer>
+      <span>Aucune donnée médicale n'est stockée sur le serveur.</span>
+      <span id="labo-id-label"></span>
+    </footer>
+  </div>
+
+  <script>
+    const BASE_URL = "https://fzajtajg4baxxmdxumk6xvaxqm0vvvga.lambda-url.eu-north-1.on.aws/";
+    const API_SECRET = "phk_mvp_2026";
+
+    // Permet d'utiliser ?labo_id=nom_du_labo dans l'URL (défaut : demo)
+    const params = new URLSearchParams(window.location.search);
+    const LABO_ID = params.get("labo_id") || "demo";
+    document.getElementById("labo-id-label").textContent = `Identifiant poste : ${LABO_ID}`;
+
+    let tousLesLogs = [];
+
+    function formaterTelephoneDZ(tel) {
+      if (!tel) return "—";
+      const clean = String(tel).replace(/\D/g, "");
+      if (clean.startsWith("213") && clean.length === 12) {
+        const local = "0" + clean.slice(3);
+        return `${local.slice(0, 4)} ${local.slice(4, 6)} ${local.slice(6, 8)} ${local.slice(8, 10)}`;
+      }
+      return "+" + clean;
+    }
+
+    function formaterHeure(iso) {
+      if (!iso) return "—";
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return "—";
+      const aujourdhui = new Date();
+      const estAujourdhui = d.toDateString() === aujourdhui.toDateString();
+      const heure = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+      if (estAujourdhui) return `Aujourd'hui, ${heure}`;
+      return d.toLocaleDateString("fr-FR", { day: "2-digit", month: "short" }) + `, ${heure}`;
+    }
+
+    function afficherLogs(liste) {
+      const tbody = document.getElementById("logs-body");
+      if (!liste || liste.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="empty-state">Aucune notification trouvée.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = liste.map(item => `
+        <tr>
+          <td class="mono dossier-ref">${item.dossier_ref || "—"}</td>
+          <td>${item.patient_prenom || "Patient"}</td>
+          <td class="mono">${formaterTelephoneDZ(item.patient_tel)}</td>
+          <td style="color: var(--text-muted); font-size: 13px;">${formaterHeure(item.created_at)}</td>
+          <td>
+            <a class="link-portail" href="${item.url_portail || "#"}" target="_blank" rel="noopener">
+              Ouvrir le lien ↗
+            </a>
+          </td>
+          <td><span class="status-pill">✓ Remis</span></td>
+        </tr>
+      `).join("");
+    }
+
+    function filtrerTable() {
+      const q = document.getElementById("search").value.trim().toLowerCase();
+      if (!q) {
+        afficherLogs(tousLesLogs);
+        return;
+      }
+      const filtres = tousLesLogs.filter(item =>
+        (item.dossier_ref || "").toLowerCase().includes(q) ||
+        (item.patient_prenom || "").toLowerCase().includes(q) ||
+        (item.patient_tel || "").includes(q) ||
+        formaterTelephoneDZ(item.patient_tel).replace(/\s/g, "").includes(q.replace(/\s/g, ""))
+      );
+      afficherLogs(filtres);
+    }
+
+    async function chargerDonnees() {
+      try {
+        const res = await fetch(`${BASE_URL}?labo_id=${encodeURIComponent(LABO_ID)}`, {
+          cache: "no-store",
+          headers: { "x-api-key": API_SECRET }
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+
+        document.getElementById("labo-nom").textContent = data.labo.labo_nom;
+
+        const creditsEl = document.getElementById("credits");
+        const credits = Number(data.labo.credits_restants);
+        creditsEl.textContent = credits.toLocaleString("fr-FR");
+        if (credits <= 50) {
+          creditsEl.classList.add("low-credit");
+          document.getElementById("credits-note").textContent = "Solde faible — pensez à recharger";
+        } else {
+          creditsEl.classList.remove("low-credit");
+          document.getElementById("credits-note").textContent = "Notifications WhatsApp restantes";
+        }
+
+        document.getElementById("envoyes").textContent = Number(data.labo.total_envoyes).toLocaleString("fr-FR");
+        tousLesLogs = data.logs || [];
+        filtrerTable();
+
+        const maintenant = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        document.getElementById("last-sync").textContent = `Mis à jour à ${maintenant}`;
+      } catch (err) {
+        document.getElementById("last-sync").textContent = "Hors ligne — nouvelle tentative…";
+      }
+    }
+
+    chargerDonnees();
+    setInterval(chargerDonnees, 5000);
+  </script>
+</body>
+</html>
