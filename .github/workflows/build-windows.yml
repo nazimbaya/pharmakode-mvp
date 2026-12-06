@@ -1,0 +1,42 @@
+name: Build Agent Windows (.exe)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Récupérer le code source
+        uses: actions/checkout@v4
+
+      - name: Installer Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Installer les dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Compiler agent_pharmakode.exe (mode silencieux)
+        run: |
+          pyinstaller --noconsole --onefile --clean --name agent_pharmakode agent_pharmakode.py
+
+      - name: Préparer le dossier Kit_Pharmakode pour clé USB
+        run: |
+          New-Item -ItemType Directory -Force -Path Kit_Pharmakode
+          Copy-Item dist\agent_pharmakode.exe Kit_Pharmakode\
+          if (Test-Path Installer_Pharmakode.bat) { Copy-Item Installer_Pharmakode.bat Kit_Pharmakode\ }
+          if (Test-Path install.ps1) { Copy-Item install.ps1 Kit_Pharmakode\ }
+
+      - name: Publier le kit Windows téléchargeable
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kit_Pharmakode_Windows
+          path: Kit_Pharmakode/
+          retention-days: 90
